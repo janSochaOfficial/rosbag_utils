@@ -1,0 +1,84 @@
+# rosbag_util configuration: every key binding and tunable parameter.
+# Override the location with the ROSBAG_UTIL_CONFIG environment variable.
+
+# ------------------------------------------------------------------ bag_search.py
+keys:
+  # Names: left right up down tab enter backspace delete esc pageup pagedown
+  #        home end f1..f12, ctrl+<letter>, or a single character.
+  # Each action takes a list, so one action can have several keys.
+  next_filter: [right]
+  previous_filter: [left]
+  increment: [up]              # previous suggestion / increase value
+  decrement: [down]            # next suggestion / decrease value
+  complete: [tab]
+  accept: [enter]              # add topic / confirm export
+  backspace: [backspace]
+  delete_topic: [delete]       # remove the last required topic
+  clear_field: [ctrl+u]        # clear topic text / reset value to its boundary
+  reset_all: [ctrl+r]
+  results_page_up: [pageup]
+  results_page_down: [pagedown]
+  export: [ctrl+e]             # type a filename, Enter writes the filtered bag paths
+  cancel_export: [esc]
+  quit: [esc]
+
+escape_delay_milliseconds: 25  # how long curses waits to tell Esc from an arrow-key sequence
+
+# Shown at the bottom of the screen. Update it when you rebind keys.
+help_text: "Esc quit  Ctrl+E export  ←/→ filter  ↑/↓ suggestion/value  Tab complete  Enter add topic  Del remove topic  Ctrl+U clear  Ctrl+R reset  PgUp/PgDn scroll"
+
+filter_steps:                  # change per up/down key press
+  duration_seconds: 5.0
+  size_megabytes: 1.0
+  date_seconds: 86400          # one day
+
+formatting:
+  date_format: "%Y-%m-%d %H:%M:%S"   # used for display and for typed dates
+  duration_decimals: 1
+  size_decimals: 2
+  numeric_input_characters: "0123456789."
+  date_input_characters: "0123456789-: "
+
+labels:
+  topics: "Topics"
+  duration_min: "Duration min [s]"
+  duration_max: "Duration max [s]"
+  size_max: "Size max [MB]"
+  date_from: "Date from"
+  date_to: "Date to"
+
+export:
+  default_filename: "filtered_bags.txt"
+  prompt_label: " Export {count} bag paths to (Enter write, Esc cancel): "
+
+layout:
+  max_visible_suggestions: 8
+  field_gap: 2
+  column_date_width: 19
+  column_duration_width: 10
+  column_size_width: 11
+  column_topic_count_width: 6
+  minimum_terminal_width: 60
+  minimum_terminal_height: 16
+
+colors:                        # [foreground, background]; names: default black red green
+  active_field: [black, cyan]  #   yellow blue magenta cyan white ("default" = terminal colour)
+  suggestion_selected: [black, yellow]
+  selected_topic: [green, default]
+  invalid: [white, red]
+  header: [white, blue]
+
+# ------------------------------------------------------------------ bag_motion.py
+bag_motion:
+  default_odom_topic: "/odom"
+  resample_hz: 10.0
+  position_smooth_s: 0.5       # moving-average window on x, y
+  rate_smooth_s: 0.5           # moving-average window on speed, accel, yaw rate
+  max_gap_s: 1.0               # report odom gaps longer than this
+  sort_keys:                   # --sort choice: statistic it ranks by
+    travel: travel_m
+    accel: accel_ms2
+    offset: offset_m
+    rotation: rot_dps
+  bag_list_comment_prefix: "#"
+  csv_float_decimals: 4

@@ -1,0 +1,40 @@
+[project]
+name = "rosbag_util"
+version = "0.1.0"
+description = "Search, filter and analyse ROS 2 bags"
+requires-python = ">=3.10"
+dependencies = ["pyyaml", "numpy"]
+
+[project.optional-dependencies]
+dev = ["ruff==0.17.6"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # import sorting
+    "B",    # bugbear: likely bugs
+    "UP",   # pyupgrade: modern syntax for the target version
+    "SIM",  # simplifications
+    "C4",   # comprehensions
+    "N",    # pep8 naming
+    "RUF",  # ruff-specific checks
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["rosbag_util"]
+
+[tool.ruff.lint.per-file-ignores]
+# programs put the project folder on sys.path before importing rosbag_util
+"programs/*" = ["E402"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
