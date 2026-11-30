@@ -17,6 +17,16 @@ source /opt/ros/jazzy/setup.zsh
 python3 programs/bag_motion.py --bag-list filtered_bags.txt --csv motion.csv --sort travel
 ```
 
+## Install
+
+```bash
+./install.sh
+```
+
+Creates a virtual environment in `.venv`, installs the dependencies and adds `rosbag_search`,
+`rosbag_motion` and `rosbag_images` to `~/.local/bin` as symlinks. If `~/.local/bin` is missing or
+not in your `PATH`, the script asks before creating it or adding it to your shell rc file.
+
 ## Requirements
 
 | Tool | Needs |
