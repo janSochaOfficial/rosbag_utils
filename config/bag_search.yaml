@@ -1,7 +1,6 @@
-# rosbag_util configuration: every key binding and tunable parameter.
-# Override the location with the ROSBAG_UTIL_CONFIG environment variable.
+# bag_search.py configuration: key bindings, filter steps, formatting and layout.
+# Load the config/ files from a different folder with the ROSBAG_UTIL_CONFIG_DIR environment variable.
 
-# ------------------------------------------------------------------ bag_search.py
 keys:
   # Names: left right up down tab enter backspace delete esc pageup pagedown
   #        home end f1..f12, ctrl+<letter>, or a single character.
@@ -67,18 +66,3 @@ colors:                        # [foreground, background]; names: default black 
   selected_topic: [green, default]
   invalid: [white, red]
   header: [white, blue]
-
-# ------------------------------------------------------------------ bag_motion.py
-bag_motion:
-  default_odom_topic: "/odom"
-  resample_hz: 10.0
-  position_smooth_s: 0.5       # moving-average window on x, y
-  rate_smooth_s: 0.5           # moving-average window on speed, accel, yaw rate
-  max_gap_s: 1.0               # report odom gaps longer than this
-  sort_keys:                   # --sort choice: statistic it ranks by
-    travel: travel_m
-    accel: accel_ms2
-    offset: offset_m
-    rotation: rot_dps
-  bag_list_comment_prefix: "#"
-  csv_float_decimals: 4

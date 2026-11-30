@@ -1,0 +1,21 @@
+# bag_images.py configuration: key bindings, time steps and chafa options.
+# Load the config/ files from a different folder with the ROSBAG_UTIL_CONFIG_DIR environment variable.
+
+keys:                        # key names: left right up down tab enter backspace delete esc
+  forward: [right]           #   pageup pagedown home end space, ctrl+<letter>, or one character
+  backward: [left]
+  larger_step: [up]          # next entry of step_presets_seconds
+  smaller_step: [down]
+  first: [home]
+  last: [end]
+  next_topic: [tab]          # cycle through the bag's image topics
+  quit: [q, esc]
+
+escape_delay_milliseconds: 25  # how long to wait to tell Esc from an arrow-key sequence
+
+# Shown at the bottom of the screen. Update it when you rebind keys.
+help_text: "←/→ step  ↑/↓ step size  Home/End first/last  Tab topic  q quit"
+step_presets_seconds: [0.1, 0.2, 0.5, 1, 2, 5, 10, 30, 60, 300]
+default_step_seconds: 1.0
+max_image_width: 1280        # raw images wider than this are subsampled before chafa sees them
+chafa_arguments: []          # extra chafa options, e.g. ["--format", "symbols"] or ["-f", "sixels"]

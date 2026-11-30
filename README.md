@@ -6,6 +6,8 @@ Tools for finding and analysing ROS 2 bags:
   terminal UI by topics, duration, size and date. Exports the matching bag paths to a file.
 - **`programs/bag_motion.py`**: motion summary of bags computed from `/odom` (travel, offset, speed,
   acceleration, rotation). Prints a report and optionally writes a CSV.
+- **`programs/bag_images.py`**: browses the images of a bag in the terminal with
+  [chafa](https://hpjansson.org/chafa/), jumping forward / backward by a set time step.
 
 They work together: search for the bags you want, export the list, then analyse it.
 
@@ -21,6 +23,7 @@ python3 programs/bag_motion.py --bag-list filtered_bags.txt --csv motion.csv --s
 |------|-------|
 | `bag_search.py` | Python ≥ 3.10, PyYAML. No ROS installation needed. |
 | `bag_motion.py` | Python ≥ 3.10, PyYAML, NumPy, a sourced ROS 2 environment (`rosbag2_py`, `nav_msgs`). Tested on Jazzy. |
+| `bag_images.py` | Same as `bag_motion.py` (with `sensor_msgs` instead of `nav_msgs`), plus `chafa` (`sudo apt install chafa`). |
 
 ```bash
 sudo apt install python3-yaml python3-numpy
@@ -101,24 +104,64 @@ CSV columns: `bag, messages, duration_s, max_gap_s, long_gaps, travel_m, offset_
 speed_ms, speed_at, accel_ms2, accel_at, decel_ms2, decel_at, rot_dps, rot_at, total_turn_deg, error`.
 The `*_at` columns are seconds from the start of the bag.
 
-## Configuration
-
-Key bindings and parameters for both tools are in **`config.yaml`**: steps, date format,
-labels, layout, colours, export filename, and the `bag_motion` resampling, smoothing and
-sort keys. To use a different file:
+## bag_images.py
 
 ```bash
-ROSBAG_UTIL_CONFIG=~/my_rosbag_util.yaml python3 programs/bag_search.py ~/bags
+source /opt/ros/jazzy/setup.zsh
+python3 programs/bag_images.py BAG_DIR [--topic TOPIC] [--step SECONDS] [--start SECONDS] [--list-topics]
+```
+
+| Option | Meaning |
+|--------|---------|
+| `--topic` | Image topic to show first (default: the first image topic, sorted by name) |
+| `--step SECONDS` | Time jumped by one ← / → press (default `default_step_seconds`, 1 s) |
+| `--start SECONDS` | Start this far into the bag |
+| `--list-topics` | Print the bag's image topics and exit |
+
+| Key | Action |
+|-----|--------|
+| ← / → | Jump back / forward by the step and show the first image at or after that time. Holding a key adds the presses up into one jump |
+| ↑ / ↓ | Next larger / smaller step from `step_presets_seconds` (0.1 s … 5 min) |
+| Home / End | First / last image |
+| Tab | Next image topic, at the same time in the bag |
+| q / Esc | Quit |
+
+The status line shows the topic, time from the start of the bag, image size and encoding,
+and the step. A step shorter than the frame interval still moves one frame back or forward.
+
+Supported messages: `sensor_msgs/msg/CompressedImage` (JPEG and PNG passed straight to chafa,
+`compressedDepth` too) and `sensor_msgs/msg/Image` with `rgb8 bgr8 rgba8 bgra8 mono8 mono16
+8UC1 8UC3 8UC4 16UC1 32FC1 yuv422/uyvy yuyv`; bayer images are shown undebayered in gray and
+16-bit / float depth is stretched to the visible range. Raw images wider than `max_image_width`
+are subsampled first, which keeps each step fast.
+
+chafa picks the output format from your terminal (kitty, sixel or text symbols). To force one,
+set e.g. `chafa_arguments: ["--format", "symbols"]` in `config/bag_images.yaml`; this also helps over SSH.
+
+## Configuration
+
+Key bindings and parameters are in the **`config/`** folder, one file per program:
+
+| File | Contents |
+|------|----------|
+| `config/bag_search.yaml` | keys, filter steps, date format, labels, layout, colours, export filename |
+| `config/bag_motion.yaml` | odometry topic, resampling, smoothing, sort keys, CSV output |
+| `config/bag_images.yaml` | keys, step presets, image width, chafa options |
+
+To use a different folder (it must hold all three files):
+
+```bash
+ROSBAG_UTIL_CONFIG_DIR=~/my_rosbag_util_config python3 programs/bag_search.py ~/bags
 ```
 
 Key names: `left right up down tab enter backspace delete esc pageup pagedown home end f1`–`f12`,
-`ctrl+<letter>`, or a single character. Every action takes a list, e.g. `quit: [esc, q]`.
+`ctrl+<letter>`, or a single character (`bag_images` keys also accept `space`, but not `f1`–`f12`). Every action takes a list, e.g. `quit: [esc, q]`.
 The help line at the bottom of the screen is plain text (`help_text`), so update it when you
 rebind keys. Avoid `ctrl+s`, `ctrl+q`, `ctrl+c` and `ctrl+z`, which the terminal usually
 handles itself.
 
 A typo or missing entry stops the program with a message naming the setting, e.g.
-`config.yaml: missing setting 'bag_motion.max_gap_s'`.
+`config/bag_motion.yaml: missing setting 'max_gap_s'`.
 
 ## Development
 
@@ -142,9 +185,10 @@ python3 -m venv .venv
 rosbag_util/
 ├── programs/                  # the tools you run
 │   ├── bag_search.py          # index a folder, open the filter UI
-│   └── bag_motion.py          # motion statistics from /odom
+│   ├── bag_motion.py          # motion statistics from /odom
+│   └── bag_images.py          # image browser using chafa
 ├── rosbag_util/               # shared package imported by the programs
-│   ├── settings.py            # loads config.yaml into constants
+│   ├── settings.py            # loads config/*.yaml into constants
 │   ├── indexing/
 │   │   ├── bag_indexer.py     # folder scan, metadata / sqlite reading
 │   │   └── bag_record.py      # data kept for each bag
@@ -153,16 +197,24 @@ rosbag_util/
 │   │   ├── filter_fields.py   # numeric and date fields
 │   │   ├── topic_field.py     # topic box
 │   │   └── topic_completion.py  # suggestion order and Tab completion
-│   └── tui/
-│       ├── tui_app.py         # key handling
-│       ├── tui_render.py      # drawing
-│       └── export_prompt.py   # Ctrl+E filename prompt and file writing
-├── config.yaml                # all key bindings and parameters
+│   ├── tui/
+│   │   ├── tui_app.py         # key handling
+│   │   ├── tui_render.py      # drawing
+│   │   └── export_prompt.py   # Ctrl+E filename prompt and file writing
+│   └── images/
+│       ├── bag_image_reader.py  # seeking through image topics by time
+│       ├── image_encoding.py    # raw / compressed image → bytes for chafa
+│       ├── image_browser.py     # main loop, chafa call, status line
+│       └── terminal_keys.py     # raw terminal input → key names
+├── config/                    # key bindings and parameters, one file per program
+│   ├── bag_search.yaml
+│   ├── bag_motion.yaml
+│   └── bag_images.yaml
 └── pyproject.toml             # project metadata and ruff lint / format config
 ```
 
 The programs add the project folder to Python's import path themselves, so they run from
-any working directory without installing anything. That matters for `bag_motion.py`,
+any working directory without installing anything. That matters for `bag_motion.py` and `bag_images.py`,
 which must run with the system Python that ROS is sourced into.
 
 ## Damaged bags
