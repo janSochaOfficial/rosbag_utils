@@ -3,6 +3,7 @@
 import contextlib
 import curses
 import os
+import sys
 
 from rosbag_util.filtering.bag_filter import BagFilter
 from rosbag_util.indexing.bag_record import BagRecord
@@ -33,6 +34,8 @@ from rosbag_util.settings import (
 )
 from rosbag_util.tui.export_prompt import ExportPrompt
 from rosbag_util.tui.tui_render import draw_screen
+
+FALLBACK_TERMINALS = ("xterm-256color", "xterm", "vt100")
 
 
 class BagBrowserApp:
@@ -145,7 +148,27 @@ class BagBrowserApp:
         return self.status_message or HELP_TEXT
 
 
+def ensure_known_terminal() -> None:
+    """Fall back to a common terminfo entry when $TERM is unknown on this host.
+
+    Happens e.g. over SSH from kitty (TERM=xterm-kitty) to a machine without
+    kitty's terminfo installed.
+    """
+    original_terminal = os.environ.get("TERM", "unknown")
+    for candidate in (original_terminal, *FALLBACK_TERMINALS):
+        try:
+            curses.setupterm(term=candidate)
+        except curses.error:
+            continue
+        os.environ["TERM"] = candidate
+        if candidate != original_terminal:
+            print(f"Terminal '{original_terminal}' unknown here, using '{candidate}'", file=sys.stderr)
+        return
+    raise SystemExit(f"No usable terminfo entry for TERM={original_terminal}")
+
+
 def run_browser(bags: list[BagRecord], bag_filter: BagFilter, root_directory: str) -> None:
     os.environ.setdefault("ESCDELAY", str(ESCAPE_DELAY_MILLISECONDS))
+    ensure_known_terminal()
     with contextlib.suppress(KeyboardInterrupt):
         curses.wrapper(BagBrowserApp(bags, bag_filter, root_directory).run)
