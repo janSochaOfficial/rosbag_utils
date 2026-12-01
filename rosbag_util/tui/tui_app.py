@@ -162,7 +162,9 @@ def ensure_known_terminal() -> None:
             continue
         os.environ["TERM"] = candidate
         if candidate != original_terminal:
-            print(f"Terminal '{original_terminal}' unknown here, using '{candidate}'", file=sys.stderr)
+            print(
+                f"Terminal '{original_terminal}' unknown here, using '{candidate}'", file=sys.stderr
+            )
         return
     raise SystemExit(f"No usable terminfo entry for TERM={original_terminal}")
 

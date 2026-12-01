@@ -2,7 +2,8 @@
 # Sets up rosbag_util for the current user:
 #   1. creates a virtual environment in <project>/.venv and installs the dependencies,
 #   2. writes a launcher for each programs/bag_*.py into <project>/bin (run with the venv's Python),
-#   3. symlinks those launchers into ~/.local/bin as rosbag_<name> (no extension).
+#   3. symlinks those launchers into ~/.local/bin as rosbag_<name> (no extension),
+#   4. in a git checkout, enables the ruff pre-commit hook from .githooks.
 #
 # Usage: ./install.sh
 set -euo pipefail
@@ -193,6 +194,19 @@ install_commands() {
     done
 }
 
+# ------------------------------------------------------------------------------ git hooks
+enable_git_hooks() {
+    if ! git -C "$PROJECT_DIRECTORY" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+        return # installed from an archive, not a git checkout
+    fi
+    git -C "$PROJECT_DIRECTORY" config core.hooksPath .githooks
+    success "Enabled the git hooks in .githooks (ruff check before each commit)"
+    if [[ ! -x "$VENV_DIRECTORY/bin/ruff" ]] && ! command -v ruff >/dev/null 2>&1; then
+        warn "ruff is not installed, so commits that touch Python files will be refused."
+        warn "install it with:  $VENV_DIRECTORY/bin/pip install ruff==0.17.6"
+    fi
+}
+
 # ------------------------------------------------------------------------------ main
 main() {
     check_python
@@ -200,6 +214,7 @@ main() {
     ensure_user_bin_directory
     install_commands
     ensure_user_bin_on_path
+    enable_git_hooks
     echo
     success "${BOLD}rosbag_util installed.${RESET} Commands: $(cd "$LAUNCHER_DIRECTORY" && echo rosbag_*)"
     echo "    rosbag_motion and rosbag_images also need a sourced ROS 2 environment, e.g.:"

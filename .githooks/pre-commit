@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Lints and format-checks the staged Python files with ruff (config in pyproject.toml).
+# Enabled by install.sh, or by hand with:  git config core.hooksPath .githooks
+# Skip once with:  git commit --no-verify
+set -euo pipefail
+
+PROJECT_DIRECTORY="$(git rev-parse --show-toplevel)"
+RUFF_VERSION="0.17.6" # keep in sync with the dev extra in pyproject.toml
+
+find_ruff() {
+    if [[ -x "$PROJECT_DIRECTORY/.venv/bin/ruff" ]]; then
+        echo "$PROJECT_DIRECTORY/.venv/bin/ruff"
+    elif command -v ruff >/dev/null 2>&1; then
+        command -v ruff
+    else
+        return 1
+    fi
+}
+
+mapfile -d '' staged_python_files < <(
+    git diff --cached --name-only --diff-filter=ACMR -z -- '*.py'
+)
+if [[ ${#staged_python_files[@]} -eq 0 ]]; then
+    exit 0
+fi
+
+if ! ruff_executable="$(find_ruff)"; then
+    echo "pre-commit: ruff not found. Install it with:" >&2
+    echo "    $PROJECT_DIRECTORY/.venv/bin/pip install ruff==$RUFF_VERSION" >&2
+    echo "or skip this check once with: git commit --no-verify" >&2
+    exit 1
+fi
+
+cd "$PROJECT_DIRECTORY"
+lint_status=0
+format_status=0
+"$ruff_executable" check --quiet -- "${staged_python_files[@]}" || lint_status=$?
+"$ruff_executable" format --check --quiet -- "${staged_python_files[@]}" || format_status=$?
+
+if [[ $lint_status -ne 0 || $format_status -ne 0 ]]; then
+    echo >&2
+    echo "pre-commit: ruff found problems, commit aborted. To fix most of them:" >&2
+    echo "    $ruff_executable check --fix . && $ruff_executable format ." >&2
+    echo "then 'git add' the changes and commit again (or skip once with --no-verify)." >&2
+    exit 1
+fi

@@ -84,6 +84,33 @@ turns red and is ignored until you fix it.
 Exported files are written relative to the folder you started the program from (`~` works).
 An existing file with the same name is overwritten.
 
+### Without the UI (`--no-tui`)
+
+Every filter can also be passed as an option. With `--no-tui` the matching bags are printed
+instead of opening the UI; without it, the options prefill the UI.
+
+```bash
+python3 programs/bag_search.py ~/bags --no-tui --topic /odom --topic /camera/image_raw \
+    --duration-min 30 --date-from 2024-05-01 > filtered_bags.txt
+python3 programs/bag_search.py ~/bags --no-tui --size-max 500 --table
+python3 programs/bag_search.py ~/bags --topic /odom          # opens the UI with /odom required
+```
+
+| Option | Meaning |
+|--------|---------|
+| `--no-tui` | Print the matching bags and exit |
+| `--topic TOPIC` | Required topic; repeat for several (a bag needs all of them). An unknown topic prints a warning |
+| `--duration-min` / `--duration-max SECONDS` | Duration bounds |
+| `--size-max MB` | Largest size |
+| `--date-from` / `--date-to DATE` | Start time bounds, as `YYYY-MM-DD HH:MM:SS` (`date_format`) or ISO, e.g. `2024-05-01` (= midnight) |
+| `--table` | Print date, duration, size, topic count and path instead of only paths (`--no-tui` only) |
+| `--output FILE` | Write the paths to FILE, like Ctrl+E (`--no-tui` only) |
+
+By default one absolute path per line goes to stdout, ready for `bag_motion.py --bag-list`.
+The match count, warnings and skipped bags go to stderr, and the indexing progress is shown
+only when stderr is a terminal. Exit code is 0 when some bag matches, 1 when none does
+(or no bags were found), 2 for a bad argument or a file that can't be written.
+
 ### Remote bags
 
 Either run it on the remote machine (`ssh -t user@host python3 ~/rosbag_util/programs/bag_search.py /data/bags`),
@@ -189,6 +216,19 @@ python3 -m venv .venv
 .venv/bin/ruff format --check .        # check formatting without changing files (for CI)
 ```
 
+### Git hooks
+
+`.githooks/pre-commit` runs `ruff check` and `ruff format --check` on the staged Python files
+and stops the commit if either fails. `install.sh` enables it; to do it by hand:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+It uses `.venv/bin/ruff`, falling back to `ruff` on your `PATH`. Skip it once with
+`git commit --no-verify`. It checks the files as they are in your working folder, so a file
+staged with `git add -p` is checked including its unstaged changes.
+
 ## Files
 
 ```
@@ -204,6 +244,7 @@ rosbag_util/
 │   │   └── bag_record.py      # data kept for each bag
 │   ├── filtering/
 │   │   ├── bag_filter.py      # filter defaults and matching
+│   │   ├── filter_arguments.py  # --topic, --duration-min, ... command line options
 │   │   ├── filter_fields.py   # numeric and date fields
 │   │   ├── topic_field.py     # topic box
 │   │   └── topic_completion.py  # suggestion order and Tab completion
@@ -216,6 +257,7 @@ rosbag_util/
 │       ├── image_encoding.py    # raw / compressed image → bytes for chafa
 │       ├── image_browser.py     # main loop, chafa call, status line
 │       └── terminal_keys.py     # raw terminal input → key names
+├── .githooks/pre-commit       # ruff lint / format check before each commit
 ├── config/                    # key bindings and parameters, one file per program
 │   ├── bag_search.yaml
 │   ├── bag_motion.yaml

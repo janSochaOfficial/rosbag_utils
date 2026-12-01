@@ -102,6 +102,13 @@ def draw_suggestions(window: curses.window, first_row: int, topic_field: TopicFi
     return first_row + MAX_VISIBLE_SUGGESTIONS + 1
 
 
+def format_column_header() -> str:
+    return (
+        f"{'Date':<{COLUMN_DATE_WIDTH}} {'Duration':>{COLUMN_DURATION_WIDTH}} "
+        f"{'Size':>{COLUMN_SIZE_WIDTH}} {'Topics':>{COLUMN_TOPIC_COUNT_WIDTH}}  Path"
+    )
+
+
 def format_bag_row(bag: BagRecord, root_directory: str) -> str:
     relative_path = os.path.relpath(bag.path, root_directory)
     duration_text = f"{bag.duration_seconds:.{DURATION_DISPLAY_DECIMALS}f}s"
@@ -123,11 +130,7 @@ def draw_results(
     root_directory: str,
 ) -> int:
     """Returns how many result rows fit, so the app can page by that amount."""
-    column_header = (
-        f"{'Date':<{COLUMN_DATE_WIDTH}} {'Duration':>{COLUMN_DURATION_WIDTH}} "
-        f"{'Size':>{COLUMN_SIZE_WIDTH}} {'Topics':>{COLUMN_TOPIC_COUNT_WIDTH}}  Path"
-    )
-    write_clipped(window, first_row, 0, column_header, curses.A_UNDERLINE | curses.A_BOLD)
+    write_clipped(window, first_row, 0, format_column_header(), curses.A_UNDERLINE | curses.A_BOLD)
     visible_row_count = max(last_row - first_row - 1, 0)
     visible_bags = bags[scroll_offset : scroll_offset + visible_row_count]
     for offset, bag in enumerate(visible_bags):
