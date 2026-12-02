@@ -11,6 +11,7 @@ DEFAULT_CONFIG_DIRECTORY = os.path.join(PROJECT_DIRECTORY, "config")
 SEARCH_CONFIG_FILENAME = "bag_search.yaml"
 MOTION_CONFIG_FILENAME = "bag_motion.yaml"
 IMAGES_CONFIG_FILENAME = "bag_images.yaml"
+CACHE_DIRECTORY = os.path.join(PROJECT_DIRECTORY, ".cache")  # git ignored
 
 # ---------------------------------------------------------------- fixed facts, not settings
 BAG_METADATA_FILENAME = "metadata.yaml"
@@ -207,6 +208,15 @@ IMAGE_HELP_TEXT = str(IMAGES_CONFIG.require("help_text"))
 IMAGE_STEP_PRESETS_SECONDS = sorted(float(s) for s in IMAGES_CONFIG.require("step_presets_seconds"))
 IMAGE_DEFAULT_STEP_SECONDS = float(IMAGES_CONFIG.require("default_step_seconds"))
 IMAGE_MAX_WIDTH = int(IMAGES_CONFIG.require("max_image_width"))
+IMAGE_PREFETCH_STEPS = int(IMAGES_CONFIG.require("prefetch_steps"))
+IMAGE_RENDER_THREADS = int(IMAGES_CONFIG.require("render_threads"))
+IMAGE_BUFFER_MAX_FRAMES = int(IMAGES_CONFIG.require("buffer_max_frames"))
+IMAGE_LOADING_TEXT = str(IMAGES_CONFIG.require("loading_text"))
 CHAFA_ARGUMENTS = [str(argument) for argument in IMAGES_CONFIG.require("chafa_arguments")]
+if IMAGE_PREFETCH_STEPS < 0 or IMAGE_RENDER_THREADS < 1 or IMAGE_BUFFER_MAX_FRAMES < 1:
+    raise SettingsError(
+        f"{IMAGES_CONFIG.path}: prefetch_steps must be >= 0, "
+        "render_threads and buffer_max_frames >= 1"
+    )
 if not IMAGE_STEP_PRESETS_SECONDS:
     raise SettingsError(f"{IMAGES_CONFIG.path}: step_presets_seconds is empty")

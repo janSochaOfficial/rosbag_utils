@@ -7,6 +7,7 @@ from datetime import datetime
 
 import yaml
 
+from rosbag_util.caching.folder_cache import FolderCache
 from rosbag_util.indexing.bag_record import BagRecord
 from rosbag_util.settings import (
     BAG_METADATA_FILENAME,
@@ -19,6 +20,10 @@ from rosbag_util.settings import (
 class BagReadError(Exception):
     """Neither the metadata nor the storage files of a bag could be read."""
 
+
+CACHE_KIND = "bag_search"
+CACHED_RECORD_KEY = "record"
+CACHED_ERROR_KEY = "error"
 
 # ValueError covers UnicodeDecodeError from binary garbage;
 # AttributeError/TypeError cover a YAML file that is not a mapping
@@ -138,15 +143,55 @@ def find_bag_candidates(root_directory: str) -> Iterator[tuple[str, Callable[[st
 def index_bags(
     root_directory: str,
     report_progress: Callable[[int, str], None] = lambda count, path: None,
-) -> tuple[list[BagRecord], list[str]]:
-    """Returns (indexed bags sorted by date, human readable errors for unreadable bags)."""
+    cache: FolderCache | None = None,
+) -> tuple[list[BagRecord], list[str], int]:
+    """Returns (indexed bags sorted by date, human readable errors for unreadable bags,
+    number of bags taken from the cache). Unreadable bags are cached too, with their error."""
+    if cache is not None and cache.folder_unchanged:
+        # nothing changed: not even the search for bags is needed
+        results = {path: (data, True) for path, data in cache.all_data().items()}
+    else:
+        results = read_candidates(root_directory, report_progress, cache)
+
     indexed_bags: list[BagRecord] = []
     errors: list[str] = []
-    for candidate_path, read_bag in find_bag_candidates(root_directory):
-        try:
-            indexed_bags.append(read_bag(candidate_path))
-        except BAG_READ_ERRORS as error:
-            errors.append(f"{candidate_path}: {error}")
-        report_progress(len(indexed_bags), candidate_path)
+    cached_count = 0
+    for candidate_path, (data, from_cache) in sorted(results.items()):
+        cached_count += from_cache
+        if CACHED_ERROR_KEY in data:
+            errors.append(f"{candidate_path}: {data[CACHED_ERROR_KEY]}")
+        else:
+            indexed_bags.append(BagRecord.from_cache_data(candidate_path, data[CACHED_RECORD_KEY]))
     indexed_bags.sort(key=lambda bag: bag.start_time)
-    return indexed_bags, errors
+    return indexed_bags, errors, cached_count
+
+
+def read_candidates(
+    root_directory: str,
+    report_progress: Callable[[int, str], None],
+    cache: FolderCache | None,
+) -> dict[str, tuple[dict, bool]]:
+    """{bag path: (cache data, True if it came from the cache)} for every bag found."""
+    results: dict[str, tuple[dict, bool]] = {}
+    readable_count = 0
+    for candidate_path, read_bag in find_bag_candidates(root_directory):
+        data = cache.cached(candidate_path) if cache is not None else None
+        from_cache = data is not None
+        if data is None:
+            data = read_cache_data(candidate_path, read_bag)
+            if cache is not None:
+                cache.remember(candidate_path, data)
+        results[candidate_path] = (data, from_cache)
+        readable_count += CACHED_ERROR_KEY not in data
+        report_progress(readable_count, candidate_path)
+    if cache is not None:
+        for stale_path in set(cache.entries) - set(results):
+            cache.forget(stale_path)  # bags that were deleted or moved away
+    return results
+
+
+def read_cache_data(candidate_path: str, read_bag: Callable[[str], BagRecord]) -> dict:
+    try:
+        return {CACHED_RECORD_KEY: read_bag(candidate_path).to_cache_data()}
+    except BAG_READ_ERRORS as error:
+        return {CACHED_ERROR_KEY: str(error)}

@@ -14,9 +14,11 @@ import sys
 PROJECT_DIRECTORY = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PROJECT_DIRECTORY)
 
+from rosbag_util.caching.cache_arguments import CacheMode, add_cache_arguments, cache_mode
+from rosbag_util.caching.folder_cache import FolderCache
 from rosbag_util.filtering.bag_filter import build_bag_filter
 from rosbag_util.filtering.filter_arguments import add_filter_arguments, apply_filter_arguments
-from rosbag_util.indexing.bag_indexer import index_bags
+from rosbag_util.indexing.bag_indexer import CACHE_KIND, index_bags
 from rosbag_util.indexing.bag_record import BagRecord
 from rosbag_util.tui.export_prompt import write_bag_paths
 from rosbag_util.tui.tui_app import run_browser
@@ -49,6 +51,7 @@ def parse_arguments() -> argparse.Namespace:
         help="write the matching bag paths to FILE (like Ctrl+E) instead of printing them",
     )
     add_filter_arguments(parser)
+    add_cache_arguments(parser)
     arguments = parser.parse_args()
     if not arguments.no_tui and (arguments.table or arguments.output):
         parser.error("--table and --output only apply together with --no-tui")
@@ -88,9 +91,18 @@ def main() -> int:
 
     show_progress = sys.stderr.isatty()
     report_progress = print_indexing_progress if show_progress else ignore_indexing_progress
-    bags, errors = index_bags(root_directory, report_progress)
+    mode = cache_mode(arguments)
+    if show_progress and mode is CacheMode.USE:
+        sys.stderr.write("Checking cache...")
+        sys.stderr.flush()
+    cache = FolderCache(CACHE_KIND, root_directory, mode)
+    bags, errors, cached_count = index_bags(root_directory, report_progress, cache)
+    cache.save()
     if show_progress:
         sys.stderr.write("\r\033[K")
+        if mode is CacheMode.USE:
+            total_count = len(bags) + len(errors)
+            print(f"{cached_count}/{total_count} bags from cache", file=sys.stderr)
     for error in errors:
         print(f"Skipped unreadable bag {error}", file=sys.stderr)
     if not bags:

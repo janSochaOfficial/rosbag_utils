@@ -19,3 +19,10 @@ step_presets_seconds: [0.1, 0.2, 0.5, 1, 2, 5, 10, 30, 60, 300]
 default_step_seconds: 1.0
 max_image_width: 1280        # raw images wider than this are subsampled before chafa sees them
 chafa_arguments: []          # extra chafa options, e.g. ["--format", "symbols"] or ["-f", "sixels"]
+
+# Buffering: while you look at a frame, the frames the next presses of ←/→ would show are
+# found and rendered in the background, so stepping through the bag rarely waits.
+prefetch_steps: 3            # frames buffered in each direction at the current step size
+render_threads: 2            # chafa processes running at the same time
+buffer_max_frames: 16        # rendered frames kept in memory (most recently used)
+loading_text: "loading…"     # shown while the current frame is still being rendered

@@ -9,6 +9,9 @@ from sensor_msgs.msg import CompressedImage, Image
 from rosbag_util.images.image_encoding import compressed_image_bytes, raw_image_png
 from rosbag_util.settings import NANOSECONDS_PER_SECOND
 
+END_OF_BAG_MESSAGE = "end of bag"
+START_OF_BAG_MESSAGE = "start of bag"
+
 IMAGE_MESSAGE_TYPES = {
     "sensor_msgs/msg/Image": Image,
     "sensor_msgs/msg/CompressedImage": CompressedImage,
@@ -33,7 +36,10 @@ class Frame:
 
 
 class BagImageReader:
+    """Not thread safe: each thread that reads needs its own BagImageReader."""
+
     def __init__(self, bag_path: str):
+        self.bag_path = bag_path
         self.reader = rosbag2_py.SequentialReader()
         self.reader.open(
             rosbag2_py.StorageOptions(uri=bag_path, storage_id=""),
@@ -80,6 +86,28 @@ class BagImageReader:
             if window_start_ns == self.start_ns:
                 return None
             window_ns *= 2
+
+    def last_frame(self) -> Frame | None:
+        return self.last_frame_before(self.end_ns + 1)
+
+    def step(self, current_ns: int, step_count: int, step_ns: int) -> tuple[Frame | None, str]:
+        """Frame step_count steps of step_ns away (> 0 forward, < 0 backward) and a status
+        message for the start / end of the bag. Always moves at least one frame."""
+        target_ns = current_ns + step_count * step_ns
+        message = ""
+        if step_count > 0:
+            frame = self.first_frame_at_or_after(target_ns)
+            if frame is None:
+                frame = self.last_frame()
+                message = END_OF_BAG_MESSAGE
+        else:
+            frame = self.first_frame_at_or_after(target_ns)
+            if frame is None or frame.timestamp_ns >= current_ns:
+                # step shorter than the frame interval: go to the previous frame instead
+                frame = self.last_frame_before(current_ns)
+            if frame is None or target_ns <= self.start_ns:
+                message = START_OF_BAG_MESSAGE
+        return frame, message
 
     def read_frame(self) -> Frame:
         _, data, timestamp_ns = self.reader.read_next()

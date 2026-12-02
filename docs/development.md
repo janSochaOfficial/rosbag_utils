@@ -42,6 +42,10 @@ rosbag_util/
 │   ├── indexing/
 │   │   ├── bag_indexer.py     # folder scan, metadata / sqlite reading
 │   │   └── bag_record.py      # data kept for each bag
+│   ├── caching/
+│   │   ├── fingerprint.py     # checksums of folders and bags (path, size, mtime of each file)
+│   │   ├── folder_cache.py    # one .cache/<program>/<folder>.json file per scanned folder
+│   │   └── cache_arguments.py # --ignore-cache / --no-cache
 │   ├── filtering/
 │   │   ├── bag_filter.py      # filter defaults and matching
 │   │   ├── filter_arguments.py  # --topic, --duration-min, ... command line options
@@ -56,6 +60,7 @@ rosbag_util/
 │       ├── bag_image_reader.py  # seeking through image topics by time
 │       ├── image_encoding.py    # raw / compressed image → bytes for chafa
 │       ├── image_browser.py     # main loop, chafa call, status line
+│       ├── frame_buffer.py      # background rendering and prefetching of neighbouring frames
 │       └── terminal_keys.py     # raw terminal input → key names
 ├── scripts/
 │   ├── install.sh             # clone the repository and run setup.sh (curl | bash entry point)
@@ -64,6 +69,7 @@ rosbag_util/
 │   ├── usage.md               # detailed documentation of each tool
 │   └── development.md         # this file: lint / format rules, hooks, project layout
 ├── .githooks/pre-commit       # ruff lint / format check before each commit
+├── .cache/                    # git ignored: bag_search / bag_motion caches, safe to delete
 ├── config/                    # key bindings and parameters, one file per program
 │   ├── bag_search.yaml
 │   ├── bag_motion.yaml

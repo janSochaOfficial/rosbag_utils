@@ -1,4 +1,8 @@
-"""Shows one image at a time with chafa; arrow keys jump through the bag by a time step."""
+"""Shows one image at a time with chafa; arrow keys jump through the bag by a time step.
+
+Rendering runs on background threads (see frame_buffer.py): the screen shows a loading text
+until the current frame is ready, and the neighbouring frames are rendered ahead of time.
+"""
 
 import bisect
 import shutil
@@ -6,10 +10,12 @@ import subprocess
 import sys
 
 from rosbag_util.images.bag_image_reader import BagImageReader, Frame
+from rosbag_util.images.frame_buffer import FramePrefetcher, RenderBuffer, RenderKey
 from rosbag_util.images.image_encoding import UnsupportedImageError
 from rosbag_util.images.terminal_keys import is_valid_key_name, raw_terminal
 from rosbag_util.settings import (
     CHAFA_ARGUMENTS,
+    IMAGE_BUFFER_MAX_FRAMES,
     IMAGE_ESCAPE_DELAY_MILLISECONDS,
     IMAGE_HELP_TEXT,
     IMAGE_KEY_BACKWARD,
@@ -20,7 +26,10 @@ from rosbag_util.settings import (
     IMAGE_KEY_NEXT_TOPIC,
     IMAGE_KEY_QUIT,
     IMAGE_KEY_SMALLER_STEP,
+    IMAGE_LOADING_TEXT,
     IMAGE_MAX_WIDTH,
+    IMAGE_PREFETCH_STEPS,
+    IMAGE_RENDER_THREADS,
     IMAGE_STEP_PRESETS_SECONDS,
     IMAGES_CONFIG,
     NANOSECONDS_PER_SECOND,
@@ -30,6 +39,8 @@ from rosbag_util.settings import (
 CHAFA_EXECUTABLE = "chafa"
 STATUS_LINE_COUNT = 2
 RESIZE_POLL_SECONDS = 0.2
+LOADING_POLL_SECONDS = 0.02  # how often to check whether the frame being waited for is ready
+SINGLE_STEP = 1
 MILLISECONDS_PER_SECOND = 1000
 ENTER_ALTERNATE_SCREEN = "\x1b[?1049h\x1b[?25l"
 LEAVE_ALTERNATE_SCREEN = "\x1b[?25h\x1b[?1049l"
@@ -66,6 +77,23 @@ def seconds_to_ns(seconds: float) -> int:
     return round(seconds * NANOSECONDS_PER_SECOND)
 
 
+def render_frame(frame: Frame, columns: int, rows: int) -> str:
+    """chafa output for the frame (or an error text in its place). Runs on worker threads."""
+    try:
+        image_bytes = frame.chafa_input(IMAGE_MAX_WIDTH)
+    except UnsupportedImageError as error:
+        return str(error)
+    result = subprocess.run(
+        [CHAFA_EXECUTABLE, "--size", f"{columns}x{rows}", *CHAFA_ARGUMENTS, "-"],
+        input=image_bytes,
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        return "chafa failed: " + result.stderr.decode(errors="replace").strip()
+    return result.stdout.decode(errors="replace")
+
+
 class ImageBrowser:
     def __init__(self, reader: BagImageReader, step_seconds: float):
         self.reader = reader
@@ -74,26 +102,29 @@ class ImageBrowser:
         self.status_message = ""
         self.key_map = build_key_map()
         self.rendered_size = None
+        self.focused_key: RenderKey | None = None
+        self.waiting_for_render = False  # the current frame is still being rendered
+        self.render_buffer = RenderBuffer(
+            render_frame, IMAGE_RENDER_THREADS, IMAGE_BUFFER_MAX_FRAMES
+        )
+        self.prefetcher = FramePrefetcher(
+            reader.bag_path, self.render_buffer, IMAGE_PREFETCH_STEPS, IMAGE_BUFFER_MAX_FRAMES
+        )
 
     # ------------------------------------------------------------------ navigation
     def move(self, step_count: int) -> None:
         """step_count > 0 forward, < 0 backward; held keys arrive as one bigger move."""
         if self.frame is None:
             return
-        current_ns = self.frame.timestamp_ns
-        target_ns = current_ns + step_count * seconds_to_ns(self.step_seconds)
-        if step_count > 0:
-            frame = self.reader.first_frame_at_or_after(target_ns)
-            if frame is None:
-                frame = self.reader.last_frame_before(self.reader.end_ns + 1)
-                self.status_message = "end of bag"
-        else:
-            frame = self.reader.first_frame_at_or_after(target_ns)
-            if frame is None or frame.timestamp_ns >= current_ns:
-                # step shorter than the frame interval: go to the previous frame instead
-                frame = self.reader.last_frame_before(current_ns)
-            if frame is None or target_ns <= self.reader.start_ns:
-                self.status_message = "start of bag"
+        step_ns = seconds_to_ns(self.step_seconds)
+        result = None
+        if abs(step_count) == SINGLE_STEP:
+            result = self.prefetcher.lookup(
+                self.reader.topic, self.frame.timestamp_ns, step_count, step_ns
+            )
+        if result is None:
+            result = self.reader.step(self.frame.timestamp_ns, step_count, step_ns)
+        frame, self.status_message = result
         if frame is not None:
             self.frame = frame
 
@@ -101,7 +132,7 @@ class ImageBrowser:
         self.frame = self.reader.first_frame_at_or_after(self.reader.start_ns) or self.frame
 
     def go_to_last(self) -> None:
-        self.frame = self.reader.last_frame_before(self.reader.end_ns + 1) or self.frame
+        self.frame = self.reader.last_frame() or self.frame
 
     def change_step(self, direction: int) -> None:
         presets = IMAGE_STEP_PRESETS_SECONDS
@@ -116,14 +147,13 @@ class ImageBrowser:
         topics = self.reader.image_topics
         position_ns = self.frame.timestamp_ns if self.frame else self.reader.start_ns
         self.reader.select_topic(topics[(topics.index(self.reader.topic) + 1) % len(topics)])
-        self.frame = self.reader.first_frame_at_or_after(position_ns) or (
-            self.reader.last_frame_before(self.reader.end_ns + 1)
-        )
+        self.frame = self.reader.first_frame_at_or_after(position_ns) or self.reader.last_frame()
         if self.frame is None:
             self.status_message = f"no messages on {self.reader.topic}"
 
     def handle_keys(self, key_names: list[str]) -> bool:
         """Returns False to quit."""
+        self.status_message = ""
         actions = [self.key_map[name] for name in key_names if name in self.key_map]
         if "quit" in actions:
             return False
@@ -155,30 +185,53 @@ class ImageBrowser:
         self.rendered_size = (columns, rows)
         image_rows = max(1, rows - STATUS_LINE_COUNT)
         output = [CLEAR_SCREEN]
+        self.waiting_for_render = False
         if self.frame is not None:
-            output.append(self.chafa_output(columns, image_rows))
+            image_output = self.buffered_image(columns, image_rows)
+            if image_output is None:
+                self.waiting_for_render = True
+                image_output = self.loading_text(columns, image_rows)
+            output.append(image_output)
         output.append(MOVE_TO_ROW.format(row=rows - 1))
         output.append(self.status_text()[:columns] + CLEAR_TO_LINE_END)
         output.append(MOVE_TO_ROW.format(row=rows))
         output.append(REVERSE_VIDEO + IMAGE_HELP_TEXT[:columns].ljust(columns) + RESET_ATTRIBUTES)
         sys.stdout.write("".join(output))
         sys.stdout.flush()
-        self.status_message = ""
 
-    def chafa_output(self, columns: int, rows: int) -> str:
-        try:
-            image_bytes = self.frame.chafa_input(IMAGE_MAX_WIDTH)
-        except UnsupportedImageError as error:
-            return str(error)
-        result = subprocess.run(
-            [CHAFA_EXECUTABLE, "--size", f"{columns}x{rows}", *CHAFA_ARGUMENTS, "-"],
-            input=image_bytes,
-            capture_output=True,
-            check=False,
+    def current_render_key(self, columns: int, rows: int) -> RenderKey:
+        return (self.reader.topic, self.frame.timestamp_ns, columns, rows)
+
+    def buffered_image(self, columns: int, rows: int) -> str | None:
+        """The current frame's chafa output, or None while it is still being rendered. Also
+        points the background work at the current frame and step."""
+        key = self.current_render_key(columns, rows)
+        if key != self.focused_key:
+            self.focused_key = key
+            self.render_buffer.focus(key)
+        self.render_buffer.request(key, self.frame)
+        self.prefetcher.follow(
+            self.reader.topic,
+            self.frame.timestamp_ns,
+            seconds_to_ns(self.step_seconds),
+            columns,
+            rows,
         )
-        if result.returncode != 0:
-            return "chafa failed: " + result.stderr.decode(errors="replace").strip()
-        return result.stdout.decode(errors="replace")
+        return self.render_buffer.get(key)
+
+    def loading_text(self, columns: int, rows: int) -> str:
+        return MOVE_TO_ROW.format(row=rows // 2 + 1) + IMAGE_LOADING_TEXT.center(columns)[:columns]
+
+    def needs_redraw(self) -> bool:
+        """The terminal was resized, or the frame shown as loading has been rendered."""
+        if shutil.get_terminal_size() != self.rendered_size:
+            return True
+        return self.waiting_for_render and self.current_frame_ready()
+
+    def current_frame_ready(self) -> bool:
+        columns, rows = self.rendered_size
+        key = self.current_render_key(columns, max(1, rows - STATUS_LINE_COUNT))
+        return self.render_buffer.get(key) is not None
 
     def status_text(self) -> str:
         parts = [self.reader.topic or "", f"step {self.step_seconds:g} s"]
@@ -192,9 +245,12 @@ class ImageBrowser:
 
     # ------------------------------------------------------------------ main loop
     def run(self, start_offset_seconds: float) -> None:
-        self.frame = self.reader.first_frame_at_or_after(
-            self.reader.start_ns + seconds_to_ns(start_offset_seconds)
-        ) or self.reader.last_frame_before(self.reader.end_ns + 1)
+        self.frame = (
+            self.reader.first_frame_at_or_after(
+                self.reader.start_ns + seconds_to_ns(start_offset_seconds)
+            )
+            or self.reader.last_frame()
+        )
         if self.frame is None:
             self.status_message = f"no messages on {self.reader.topic}"
         sys.stdout.write(ENTER_ALTERNATE_SCREEN)
@@ -202,16 +258,20 @@ class ImageBrowser:
             with raw_terminal() as keys:
                 self.render()
                 while True:
+                    poll_seconds = (
+                        LOADING_POLL_SECONDS if self.waiting_for_render else RESIZE_POLL_SECONDS
+                    )
                     key_names = keys.wait_for_keys(
-                        RESIZE_POLL_SECONDS,
-                        IMAGE_ESCAPE_DELAY_MILLISECONDS / MILLISECONDS_PER_SECOND,
+                        poll_seconds, IMAGE_ESCAPE_DELAY_MILLISECONDS / MILLISECONDS_PER_SECOND
                     )
                     if key_names:
                         if not self.handle_keys(key_names):
                             break
                         self.render()
-                    elif shutil.get_terminal_size() != self.rendered_size:
+                    elif self.needs_redraw():
                         self.render()
         finally:
+            self.prefetcher.close()
+            self.render_buffer.close()
             sys.stdout.write(LEAVE_ALTERNATE_SCREEN)
             sys.stdout.flush()

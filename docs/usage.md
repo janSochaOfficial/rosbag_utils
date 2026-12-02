@@ -68,6 +68,8 @@ python3 programs/bag_search.py ~/bags --topic /odom          # opens the UI with
 | `--date-from` / `--date-to DATE` | Start time bounds, as `YYYY-MM-DD HH:MM:SS` (`date_format`) or ISO, e.g. `2024-05-01` (= midnight) |
 | `--table` | Print date, duration, size, topic count and path instead of only paths (`--no-tui` only) |
 | `--output FILE` | Write the paths to FILE, like Ctrl+E (`--no-tui` only) |
+| `--ignore-cache` | Read every bag again and write a fresh cache (see [Cache](#cache)) |
+| `--no-cache` | Read every bag again and leave the cache untouched |
 
 By default one absolute path per line goes to stdout, ready for `bag_motion.py --bag-list`.
 The match count, warnings and skipped bags go to stderr, and the indexing progress is shown
@@ -96,6 +98,8 @@ python3 programs/bag_motion.py [BAG_DIR ...] [--bag-list FILE] [--csv OUT.csv]
 | `--topic` | Odometry topic (default `/odom`) |
 | `--skip SECONDS` | Ignore the start of each bag, where odometry heading often settles and looks like fast rotation |
 | `--sort` | Also print a ranking table; the CSV follows the same order |
+| `--ignore-cache` | Analyse every bag again and write a fresh cache (see [Cache](#cache)) |
+| `--no-cache` | Analyse every bag again and leave the cache untouched |
 
 Odometry is resampled to 10 Hz and smoothed before differentiating, so GPS jitter and gaps
 between messages don't show up as spikes in acceleration or yaw rate.
@@ -135,6 +139,12 @@ Supported messages: `sensor_msgs/msg/CompressedImage` (JPEG and PNG passed strai
 16-bit / float depth is stretched to the visible range. Raw images wider than `max_image_width`
 are subsampled first, which keeps each step fast.
 
+Rendering runs in the background. While you look at a frame, the frames that the next
+`prefetch_steps` presses of ← and → would show (at the current step size) are found and
+rendered ahead of time, so stepping through the bag usually shows the next image at once.
+If the current frame is not ready yet, a small `loading…` text is shown until it is. Changing
+the step size, the topic or the terminal size starts the buffering again from the current frame.
+
 chafa picks the output format from your terminal (kitty, sixel or text symbols). To force one,
 set e.g. `chafa_arguments: ["--format", "symbols"]` in `config/bag_images.yaml`; this also helps over SSH.
 
@@ -146,7 +156,7 @@ Key bindings and parameters are in the **`config/`** folder, one file per progra
 |------|----------|
 | `config/bag_search.yaml` | keys, filter steps, date format, labels, layout, colours, export filename |
 | `config/bag_motion.yaml` | odometry topic, resampling, smoothing, sort keys, CSV output |
-| `config/bag_images.yaml` | keys, step presets, image width, chafa options |
+| `config/bag_images.yaml` | keys, step presets, image width, chafa options, frame buffering |
 
 To use a different folder (it must hold all three files):
 
@@ -162,6 +172,32 @@ handles itself.
 
 A typo or missing entry stops the program with a message naming the setting, e.g.
 `config/bag_motion.yaml: missing setting 'max_gap_s'`.
+
+## Cache
+
+`bag_search` and `bag_motion` remember what they read in the project's `.cache/` folder
+(git ignored), so running them again on the same bags is much faster:
+
+| Folder | Contents |
+|--------|----------|
+| `.cache/bag_search/` | one file per scanned folder: duration, size, start time and topics of each bag, and the error of each unreadable bag |
+| `.cache/bag_motion/` | one file per folder holding analysed bags: the statistics of each bag, per `--topic` / `--skip` / `bag_motion.yaml` setting |
+
+Each file holds a checksum of the whole folder and one checksum per bag. If the folder
+checksum still matches, everything in the file is used as is (`bag_search` then does not even
+search the folder for bags). If it doesn't, because a bag was added, removed or changed, each
+bag's own checksum is checked, so only the changed and new bags are read again.
+
+The checksums cover the path, size and modification time of every file, not the file contents:
+hashing gigabytes of bag data would be slower than reading the bags. Any normal change to a bag
+(recording more, reindexing, replacing a file) changes them. If you ever edit a file in a way
+that keeps its size and time, use `--ignore-cache`.
+
+- `--ignore-cache` reads everything again and replaces the cache file(s) with fresh ones.
+- `--no-cache` reads everything again and does not touch the cache.
+- Deleting `.cache/` is always safe; it is rebuilt on the next run.
+
+`bag_motion` only caches bags it analysed successfully, so a failed bag is retried each run.
 
 ## Damaged bags
 

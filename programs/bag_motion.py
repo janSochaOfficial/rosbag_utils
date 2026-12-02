@@ -28,6 +28,7 @@ show up as huge spikes in acceleration and yaw rate.
 
 import argparse
 import csv
+import json
 import math
 import os
 import sys
@@ -41,6 +42,8 @@ from rclpy.serialization import deserialize_message
 PROJECT_DIRECTORY = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PROJECT_DIRECTORY)
 
+from rosbag_util.caching.cache_arguments import CacheMode, add_cache_arguments, cache_mode
+from rosbag_util.caching.folder_cache import FolderCache
 from rosbag_util.settings import (
     BAG_LIST_COMMENT_PREFIX,
     CSV_BAG_COLUMN,
@@ -53,6 +56,9 @@ from rosbag_util.settings import (
     RESAMPLE_HZ,
     SORT_KEYS,
 )
+
+CACHE_KIND = "bag_motion"
+ANALYSIS_VERSION = 1  # bump when analyse() changes, so older cached results are not reused
 
 
 def read_odom(bag_dir, topic):
@@ -193,6 +199,52 @@ def write_csv(csv_path, results, failures):
             writer.writerow({CSV_BAG_COLUMN: bag, CSV_ERROR_COLUMN: error})
 
 
+def analysis_key(topic, skip_s):
+    """Everything the statistics depend on besides the bag: results are cached per key."""
+    return json.dumps(
+        {
+            "version": ANALYSIS_VERSION,
+            "topic": topic,
+            "skip_s": skip_s,
+            "resample_hz": RESAMPLE_HZ,
+            "position_smooth_s": POSITION_SMOOTH_S,
+            "rate_smooth_s": RATE_SMOOTH_S,
+            "max_gap_s": MAX_GAP_S,
+        },
+        sort_keys=True,
+    )
+
+
+class MotionCache:
+    """One FolderCache per folder holding the analysed bags (bags are usually siblings)."""
+
+    def __init__(self, mode):
+        self.mode = mode
+        self.folder_caches = {}
+
+    def folder_cache(self, bag):
+        folder = os.path.dirname(os.path.abspath(bag))
+        if folder not in self.folder_caches:
+            self.folder_caches[folder] = FolderCache(CACHE_KIND, folder, self.mode)
+        return self.folder_caches[folder]
+
+    def results(self, bag, key):
+        cached = self.folder_cache(bag).cached(bag)
+        return cached.get(key) if isinstance(cached, dict) else None
+
+    def remember(self, bag, key, r):
+        folder_cache = self.folder_cache(bag)
+        entry = folder_cache.entries.get(os.path.abspath(bag), {}).get("data")
+        # results for other keys stay only while the bag is unchanged (cached() verified it)
+        if not isinstance(entry, dict) or os.path.abspath(bag) not in folder_cache.verified_paths:
+            entry = {}
+        folder_cache.remember(bag, {**entry, key: r})
+
+    def save(self):
+        for folder_cache in self.folder_caches.values():
+            folder_cache.save()
+
+
 def main():
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -215,6 +267,7 @@ def main():
         help="ignore the first SECONDS of each bag",
     )
     ap.add_argument("--sort", choices=SORT_KEYS, help="also print a ranking table")
+    add_cache_arguments(ap)
     args = ap.parse_args()
 
     try:
@@ -226,15 +279,27 @@ def main():
 
     results = []
     failures = []
+    mode = cache_mode(args)
+    cache = MotionCache(mode)
+    key = analysis_key(args.topic, args.skip)
+    cached_count = 0
     for bag in bags:
-        try:
-            r = analyse(read_odom(bag, args.topic), args.skip)
-        except Exception as e:  # keep going over the other bags
-            print(f"\n{bag}\n  ERROR: {e}", file=sys.stderr)
-            failures.append((bag, str(e)))
-            continue
+        r = cache.results(bag, key)
+        if r is not None:
+            cached_count += 1
+        else:
+            try:
+                r = analyse(read_odom(bag, args.topic), args.skip)
+            except Exception as e:  # keep going over the other bags; failures are not cached
+                print(f"\n{bag}\n  ERROR: {e}", file=sys.stderr)
+                failures.append((bag, str(e)))
+                continue
+            cache.remember(bag, key, r)
         print_report(bag, r)
         results.append((bag, r))
+    cache.save()
+    if mode is CacheMode.USE:
+        print(f"\n{cached_count}/{len(bags)} bags from cache", file=sys.stderr)
 
     if args.sort and results:
         key = SORT_KEYS[args.sort]
