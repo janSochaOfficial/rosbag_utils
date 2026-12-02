@@ -7,6 +7,7 @@ from datetime import datetime
 
 import yaml
 
+from rosbag_util.bags.ignore_file import prune_ignored_subdirectories
 from rosbag_util.caching.folder_cache import FolderCache
 from rosbag_util.indexing.bag_record import BagRecord
 from rosbag_util.settings import (
@@ -41,7 +42,8 @@ BAG_READ_ERRORS = (
 
 def calculate_directory_size_bytes(directory_path: str) -> int:
     total_bytes = 0
-    for current_directory, _, filenames in os.walk(directory_path):
+    for current_directory, subdirectories, filenames in os.walk(directory_path):
+        prune_ignored_subdirectories(current_directory, subdirectories)
         for filename in filenames:
             file_path = os.path.join(current_directory, filename)
             if not os.path.islink(file_path):
@@ -131,6 +133,7 @@ def read_bag_directory(bag_directory: str) -> BagRecord:
 
 def find_bag_candidates(root_directory: str) -> Iterator[tuple[str, Callable[[str], BagRecord]]]:
     for current_directory, subdirectories, filenames in os.walk(root_directory):
+        prune_ignored_subdirectories(current_directory, subdirectories)
         if BAG_METADATA_FILENAME in filenames:
             subdirectories.clear()  # a bag directory never contains nested bags
             yield current_directory, read_bag_directory

@@ -6,6 +6,11 @@ Tools for finding and analysing ROS 2 bags:
   terminal UI by topics, duration, size and date. Exports the matching bag paths to a file.
 - **`rosbag_motion`**: motion summary of bags computed from `/odom` (travel, offset, speed,
   acceleration, rotation). Prints a report and optionally writes a CSV.
+- **`rosbag_recap`**: writes a `recap.json` and a short readable `recap.md` into each bag
+  folder: the path from `/odom` as timed segments (straight lines, curves with turn radius,
+  turns on the spot, stops) and every visualization marker with when it was shown and its
+  content (text, position, colour). It can also run a launch file (e.g. a detector) on a
+  replay of the bag and recap the markers it publishes.
 - **`rosbag_images`**: browses the images of a bag in the terminal with
   [chafa](https://hpjansson.org/chafa/), jumping forward / backward by a set time step.
 
@@ -33,8 +38,9 @@ They work together: search for the bags you want, export the list, then analyse 
 
    ```bash
    rosbag_search ~/bags                       # filter, press Ctrl+E → filtered_bags.txt
-   source /opt/ros/jazzy/setup.zsh            # rosbag_motion / rosbag_images need ROS 2
+   source /opt/ros/jazzy/setup.zsh            # motion / recap / images need ROS 2
    rosbag_motion --bag-list filtered_bags.txt --csv motion.csv --sort travel
+   rosbag_recap --bag-list filtered_bags.txt  # writes <bag>/recap.json + recap.md
    rosbag_images ~/bags/some_bag
    ```
 
@@ -47,7 +53,7 @@ scripts/setup.sh
 ```
 
 It creates a virtual environment in `.venv`, installs the dependencies and adds `rosbag_search`,
-`rosbag_motion` and `rosbag_images` to `~/.local/bin` as symlinks. If `~/.local/bin` is missing or
+`rosbag_motion`, `rosbag_recap` and `rosbag_images` to `~/.local/bin` as symlinks. If `~/.local/bin` is missing or
 not in your `PATH`, it asks before creating it or adding it to your shell rc file. Run it again
 after `git pull` to pick up new dependencies or programs.
 
@@ -57,6 +63,7 @@ after `git pull` to pick up new dependencies or programs.
 |------|-------|
 | `rosbag_search` | Python ≥ 3.10, PyYAML. No ROS installation needed. |
 | `rosbag_motion` | Python ≥ 3.10, PyYAML, NumPy, a sourced ROS 2 environment (`rosbag2_py`, `nav_msgs`). Tested on Jazzy. |
+| `rosbag_recap` | Same as `rosbag_motion`. |
 | `rosbag_images` | Same as `rosbag_motion` (with `sensor_msgs` instead of `nav_msgs`), plus `chafa`. |
 
 ## Documentation

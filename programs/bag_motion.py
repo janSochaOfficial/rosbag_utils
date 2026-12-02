@@ -34,18 +34,17 @@ import os
 import sys
 
 import numpy as np
-import rosbag2_py
-from nav_msgs.msg import Odometry
-from rclpy.serialization import deserialize_message
 
 # programs/ is run directly, so make the project folder (holding rosbag_util/) importable
 PROJECT_DIRECTORY = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PROJECT_DIRECTORY)
 
+from rosbag_util.bags.bag_list import collect_bag_paths
 from rosbag_util.caching.cache_arguments import CacheMode, add_cache_arguments, cache_mode
 from rosbag_util.caching.folder_cache import FolderCache
+from rosbag_util.odometry.odom_reader import read_odom
+from rosbag_util.odometry.resampling import smooth as smooth_moving_average
 from rosbag_util.settings import (
-    BAG_LIST_COMMENT_PREFIX,
     CSV_BAG_COLUMN,
     CSV_ERROR_COLUMN,
     CSV_FLOAT_DECIMALS,
@@ -61,38 +60,8 @@ CACHE_KIND = "bag_motion"
 ANALYSIS_VERSION = 1  # bump when analyse() changes, so older cached results are not reused
 
 
-def read_odom(bag_dir, topic):
-    reader = rosbag2_py.SequentialReader()
-    reader.open(
-        rosbag2_py.StorageOptions(uri=bag_dir, storage_id=""), rosbag2_py.ConverterOptions("", "")
-    )
-    topics = {t.name: t.type for t in reader.get_all_topics_and_types()}
-    if topic not in topics:
-        raise RuntimeError(f"{topic} not in bag (has: {', '.join(sorted(topics))})")
-    reader.set_filter(rosbag2_py.StorageFilter(topics=[topic]))
-    rows = []
-    while reader.has_next():
-        _, data, _ = reader.read_next()
-        msg = deserialize_message(data, Odometry)
-        p, q = msg.pose.pose.position, msg.pose.pose.orientation
-        stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
-        yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
-        rows.append((stamp, p.x, p.y, yaw))
-    if len(rows) < 3:
-        raise RuntimeError(f"only {len(rows)} {topic} messages")
-    rows = np.array(sorted(rows))
-    # drop duplicate stamps
-    keep = np.concatenate(([True], np.diff(rows[:, 0]) > 1e-6))
-    return rows[keep]
-
-
 def smooth(values, window_s):
-    n = max(1, round(window_s * RESAMPLE_HZ))
-    if n == 1 or len(values) < n:
-        return values
-    kernel = np.ones(n) / n
-    padded = np.pad(values, (n // 2, n - 1 - n // 2), mode="edge")
-    return np.convolve(padded, kernel, mode="valid")
+    return smooth_moving_average(values, window_s, RESAMPLE_HZ)
 
 
 def analyse(rows, skip_s=0.0):
@@ -161,25 +130,6 @@ def print_report(bag, r):
     print(f"  fastest decel       {r['decel_ms2']:8.2f} m/s² at t+{r['decel_at']:.1f} s")
     print(f"  fastest rotation    {r['rot_dps']:8.1f} °/s  at t+{r['rot_at']:.1f} s")
     print(f"  total turning       {r['total_turn_deg']:8.0f} °")
-
-
-def read_bag_list(list_path):
-    list_directory = os.path.dirname(os.path.abspath(list_path))
-    with open(list_path, encoding="utf-8") as list_file:
-        lines = [line.strip() for line in list_file]
-    return [
-        os.path.join(list_directory, os.path.expanduser(line))
-        for line in lines
-        if line and not line.startswith(BAG_LIST_COMMENT_PREFIX)
-    ]
-
-
-def collect_bag_paths(cli_bags, bag_list_paths):
-    """CLI bags first, then each list file; duplicates dropped, order kept."""
-    bag_paths = list(cli_bags)
-    for list_path in bag_list_paths:
-        bag_paths.extend(read_bag_list(list_path))
-    return list(dict.fromkeys(os.path.normpath(path) for path in bag_paths))
 
 
 def format_csv_value(value):

@@ -36,9 +36,38 @@ rosbag_util/
 ├── programs/                  # the tools you run
 │   ├── bag_search.py          # index a folder, open the filter UI
 │   ├── bag_motion.py          # motion statistics from /odom
+│   ├── bag_recap.py           # recap.json + recap.md in each bag folder (motion segments, …)
 │   └── bag_images.py          # image browser using chafa
 ├── rosbag_util/               # shared package imported by the programs
 │   ├── settings.py            # loads config/*.yaml into constants
+│   ├── bags/
+│   │   ├── bag_list.py        # BAG_DIR arguments and --bag-list files → bag paths
+│   │   ├── ignore_file.py     # .bagsearch-ignore: folders skipped by scans and checksums
+│   │   └── bag_timing.py      # recording start and duration from the metadata
+│   ├── odometry/
+│   │   ├── odom_reader.py     # nav_msgs/Odometry → (stamp, x, y, yaw) rows
+│   │   └── resampling.py      # even-rate resampling and moving average
+│   ├── marker_launch/         # bag_recap.py --markers-launch
+│   │   ├── launch_spec.py     # the options: launch file, arguments, ready regex, keep
+│   │   ├── marker_generation.py  # launch + record + play, the markers bag in the bag folder
+│   │   ├── ros_process.py     # process group with a log file, waiting and stopping
+│   │   └── sim_time_wrapper.launch.py  # includes the launch file with use_sim_time set
+│   ├── recap/
+│   │   ├── recap_builder.py   # section registry, document, up-to-date check, writing
+│   │   ├── recap_context.py   # input and result types shared by all sections
+│   │   ├── recap_report.py    # terminal output
+│   │   ├── recap_markdown.py  # recap.md: summary + one part per section
+│   │   ├── markdown_rewrite.py  # --markdown-only: recap.md again from recap.json
+│   │   ├── motion_description.py  # segment → "Curve left 72° on a 6.3 m radius, …"
+│   │   ├── markers_section.py # the "markers" section: appearances and per-topic summary
+│   │   ├── markers_markdown.py  # the Markers part of recap.md
+│   │   ├── marker_reader.py   # Marker / MarkerArray messages of the selected topics
+│   │   ├── marker_tracker.py  # ADD / DELETE / DELETEALL / lifetime → appearances
+│   │   ├── marker_geometry.py # type names, colour, position of a marker
+│   │   ├── motion_section.py  # the "motion" section: segments and summary
+│   │   ├── motion_track.py    # resampled path with speed and yaw rate
+│   │   ├── motion_classification.py  # stop / static turn / curve / straight labels
+│   │   └── motion_runs.py     # runs of equal labels, merging short ones
 │   ├── indexing/
 │   │   ├── bag_indexer.py     # folder scan, metadata / sqlite reading
 │   │   └── bag_record.py      # data kept for each bag
@@ -65,6 +94,10 @@ rosbag_util/
 ├── scripts/
 │   ├── install.sh             # clone the repository and run setup.sh (curl | bash entry point)
 │   └── setup.sh               # venv, dependencies, ~/.local/bin commands, git hooks
+├── examples/
+│   ├── odom_markers.launch.py  # --markers-launch example
+│   └── odom_markers_node.py   # its node: position and distance milestone markers from /odom
+├── launch/                    # your own --markers-launch files, ignored by git (README only)
 ├── docs/
 │   ├── usage.md               # detailed documentation of each tool
 │   └── development.md         # this file: lint / format rules, hooks, project layout
@@ -73,10 +106,21 @@ rosbag_util/
 ├── config/                    # key bindings and parameters, one file per program
 │   ├── bag_search.yaml
 │   ├── bag_motion.yaml
+│   ├── bag_recap.yaml
 │   └── bag_images.yaml
 └── pyproject.toml             # project metadata and ruff lint / format config
 ```
 
 The programs add the project folder to Python's import path themselves, so they run from
-any working directory without installing anything. That matters for `bag_motion.py` and `bag_images.py`,
+any working directory without installing anything. That matters for `bag_motion.py`, `bag_recap.py` and `bag_images.py`,
 which must run with the system Python that ROS is sourced into.
+
+### Adding a recap section
+
+A section is a function that takes a `RecapContext` and returns a `SectionResult(items, summary)`.
+Register it in `SECTION_BUILDERS` in `rosbag_util/recap/recap_builder.py`, add the settings it
+depends on to `recap_settings()` (so old recaps are regenerated when they change) and bump
+`RECAP_FORMAT_VERSION` when its algorithm changes. Its items land in the document under the
+section's name, e.g. `"markers": [...]`, and its summary under `summary.markers`. To show it in
+`recap.md`, add a function that turns the document into markdown lines to `SECTION_RENDERERS`
+in `rosbag_util/recap/recap_markdown.py`.

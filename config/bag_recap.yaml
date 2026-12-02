@@ -1,0 +1,65 @@
+# bag_recap.py configuration: where the recap is written and how the odometry path is split
+# into stops, static turns, curves and straight lines.
+# Load the config/ files from a different folder with the ROSBAG_UTIL_CONFIG_DIR environment variable.
+
+default_odom_topic: "/odom"
+output_filename: "recap.json"   # written inside each bag folder; ignored by the cache checksums
+markdown_filename: "recap.md"   # short human-readable version, next to the JSON file
+json_indent: 2
+json_float_decimals: 3
+
+resample_hz: 10.0
+position_smooth_s: 0.5          # moving-average window on x, y and yaw (segment totals)
+rate_smooth_s: 0.5              # moving-average window on speed and yaw rate (segment types)
+
+motion:
+  moving_speed_ms: 0.1          # slower than this counts as standing (stop or static turn)
+  turning_rate_dps: 5.0         # standing and turning at least this fast is a static turn
+  straight_min_radius_m: 25.0   # moving on a larger turn radius than this is a straight line
+  min_segment_s: 1.5            # shorter pieces are merged into the longer neighbour
+  min_static_turn_deg: 10.0     # a static turn by less than this in total is a stop
+  min_curve_turn_deg: 15.0      # a curve whose path turns less than this in total is a straight
+  detect_reverse: false         # mark driving against the odometry heading as reverse; only
+                                # meaningful when the odometry frame points forward
+
+markers:                        # visualization_msgs Marker / MarkerArray topics
+  topics: []                    # topics to recap; empty = every marker topic in the bag
+  exclude_topics: []            # topics to leave out
+  rejoin_gap_s: 1.0             # a marker shown again this soon after it was removed continues
+                                # the same appearance (publishers that DELETEALL and re-add)
+  max_text_changes: 20          # text history kept per marker appearance in the JSON
+  markdown_topics: []           # topics shown in recap.md; empty = all (--markdown-topic overrides)
+  markdown_exclude_topics: []   # topics left out of recap.md
+                                # both only change recap.md: hidden topics stay in recap.json
+  markdown_max_rows_per_topic: 25   # recap.md lists at most this many appearances per topic
+  markdown_max_text_length: 120     # longer texts are cut in recap.md
+  color_names:                  # marker colours are named after the closest of these (#rrggbb)
+    black: "#000000"
+    gray: "#808080"
+    silver: "#c0c0c0"
+    white: "#ffffff"
+    maroon: "#800000"
+    red: "#ff0000"
+    olive: "#808000"
+    yellow: "#ffff00"
+    green: "#008000"
+    lime: "#00ff00"
+    teal: "#008080"
+    cyan: "#00ffff"
+    navy: "#000080"
+    blue: "#0000ff"
+    purple: "#800080"
+    magenta: "#ff00ff"
+
+markers_launch:                 # --markers-launch: run a launch file on the bag to generate markers
+  output_dirname: "markers_bag" # the generated markers are recorded into <bag>/<this>/; when
+                                # kept, it gets a .bagsearch-ignore file (skipped by scans)
+  ros_domain_id: 77             # isolated DDS domain, discovery limited to this machine, so the
+                                # replay cannot reach a robot and other ROS programs do not interfere
+  startup_wait_s: 10.0          # wait this long after starting the launch before playing the bag
+  ready_timeout_s: 300.0        # with --launch-ready REGEX: give up when no log line matches by then
+  record_start_wait_s: 3.0      # time for the recorder to start before the bag is played
+  clock_hz: 100.0               # /clock rate of the replay (the launched nodes run on sim time)
+  play_rate: 1.0                # replay speed; 1.0 keeps detectors that need real time in step
+  finish_wait_s: 3.0            # keep recording this long after the bag ends
+  stop_timeout_s: 15.0          # SIGINT, then SIGTERM / SIGKILL after this long

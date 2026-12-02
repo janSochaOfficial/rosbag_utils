@@ -33,6 +33,8 @@ known-first-party = ["rosbag_util"]
 [tool.ruff.lint.per-file-ignores]
 # programs put the project folder on sys.path before importing rosbag_util
 "programs/*" = ["E402"]
+# ros2 launch wants launch files named *.launch.py
+"*.launch.py" = ["N999"]
 
 [tool.ruff.format]
 quote-style = "double"

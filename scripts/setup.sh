@@ -217,7 +217,7 @@ main() {
     enable_git_hooks
     echo
     success "${BOLD}rosbag_util installed.${RESET} Commands: $(cd "$LAUNCHER_DIRECTORY" && echo rosbag_*)"
-    echo "    rosbag_motion and rosbag_images also need a sourced ROS 2 environment, e.g.:"
+    echo "    rosbag_motion, rosbag_recap and rosbag_images also need a sourced ROS 2 environment, e.g.:"
     echo "    source /opt/ros/jazzy/setup.zsh"
 }
 

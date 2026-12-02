@@ -31,6 +31,7 @@ FOLDER_HASH_LENGTH = 12
 UNSAFE_FILENAME_CHARACTERS = re.compile(r"[^A-Za-z0-9._-]")
 ROOT_FOLDER_NAME = "root"
 JSON_INDENT = 1
+DEFAULT_FILE_MODE = 0o666
 
 # a damaged cache file is treated as empty: these are the ways reading it can fail
 CACHE_READ_ERRORS = (OSError, ValueError, TypeError, KeyError, AttributeError)
@@ -165,14 +166,26 @@ class FolderCache:
         self.changed = False
 
 
-def write_json_atomically(path: str, content: Any) -> None:
-    """Writes to a temporary file first, so an interrupted run never leaves half a cache."""
+def write_json_atomically(path: str, content: Any, indent: int = JSON_INDENT) -> None:
+    write_text_atomically(path, json.dumps(content, indent=indent))
+
+
+def current_umask() -> int:
+    umask = os.umask(0)  # reading the umask means setting it; put it straight back
+    os.umask(umask)
+    return umask
+
+
+def write_text_atomically(path: str, text: str) -> None:
+    """Writes to a temporary file first, so an interrupted run never leaves half a file."""
     directory = os.path.dirname(path)
     os.makedirs(directory, exist_ok=True)
     file_descriptor, temporary_path = tempfile.mkstemp(dir=directory, suffix=".tmp")
     try:
         with os.fdopen(file_descriptor, "w", encoding="utf-8") as temporary_file:
-            json.dump(content, temporary_file, indent=JSON_INDENT)
+            temporary_file.write(text)
+        # mkstemp makes the file private (0600); give it the permissions a normal file would get
+        os.chmod(temporary_path, DEFAULT_FILE_MODE & ~current_umask())
         os.replace(temporary_path, path)
     except BaseException:
         with contextlib.suppress(OSError):

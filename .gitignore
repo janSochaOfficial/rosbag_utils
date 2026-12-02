@@ -3,3 +3,7 @@ __pycache__/
 .ruff_cache/
 bin/
 .cache/
+
+# private launch files for bag_recap --markers-launch (see launch/README.md)
+launch/*
+!launch/README.md

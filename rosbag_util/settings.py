@@ -2,6 +2,7 @@
 
 import curses
 import os
+import re
 
 import yaml
 
@@ -11,6 +12,7 @@ DEFAULT_CONFIG_DIRECTORY = os.path.join(PROJECT_DIRECTORY, "config")
 SEARCH_CONFIG_FILENAME = "bag_search.yaml"
 MOTION_CONFIG_FILENAME = "bag_motion.yaml"
 IMAGES_CONFIG_FILENAME = "bag_images.yaml"
+RECAP_CONFIG_FILENAME = "bag_recap.yaml"
 CACHE_DIRECTORY = os.path.join(PROJECT_DIRECTORY, ".cache")  # git ignored
 
 # ---------------------------------------------------------------- fixed facts, not settings
@@ -87,6 +89,7 @@ class ConfigFile:
 SEARCH_CONFIG = ConfigFile(SEARCH_CONFIG_FILENAME)
 MOTION_CONFIG = ConfigFile(MOTION_CONFIG_FILENAME)
 IMAGES_CONFIG = ConfigFile(IMAGES_CONFIG_FILENAME)
+RECAP_CONFIG = ConfigFile(RECAP_CONFIG_FILENAME)
 
 
 def parse_key_name(key_name: str) -> tuple[int, ...]:
@@ -220,3 +223,74 @@ if IMAGE_PREFETCH_STEPS < 0 or IMAGE_RENDER_THREADS < 1 or IMAGE_BUFFER_MAX_FRAM
     )
 if not IMAGE_STEP_PRESETS_SECONDS:
     raise SettingsError(f"{IMAGES_CONFIG.path}: step_presets_seconds is empty")
+
+# ---------------------------------------------------------------- bag_recap.py
+RECAP_DEFAULT_ODOM_TOPIC = str(RECAP_CONFIG.require("default_odom_topic"))
+RECAP_OUTPUT_FILENAME = str(RECAP_CONFIG.require("output_filename"))
+RECAP_MARKDOWN_FILENAME = str(RECAP_CONFIG.require("markdown_filename"))
+RECAP_JSON_INDENT = int(RECAP_CONFIG.require("json_indent"))
+RECAP_JSON_FLOAT_DECIMALS = int(RECAP_CONFIG.require("json_float_decimals"))
+RECAP_RESAMPLE_HZ = float(RECAP_CONFIG.require("resample_hz"))
+RECAP_POSITION_SMOOTH_S = float(RECAP_CONFIG.require("position_smooth_s"))
+RECAP_RATE_SMOOTH_S = float(RECAP_CONFIG.require("rate_smooth_s"))
+RECAP_MOVING_SPEED_MS = float(RECAP_CONFIG.require("motion.moving_speed_ms"))
+RECAP_TURNING_RATE_DPS = float(RECAP_CONFIG.require("motion.turning_rate_dps"))
+RECAP_STRAIGHT_MIN_RADIUS_M = float(RECAP_CONFIG.require("motion.straight_min_radius_m"))
+RECAP_MIN_SEGMENT_S = float(RECAP_CONFIG.require("motion.min_segment_s"))
+RECAP_MIN_STATIC_TURN_DEG = float(RECAP_CONFIG.require("motion.min_static_turn_deg"))
+RECAP_MIN_CURVE_TURN_DEG = float(RECAP_CONFIG.require("motion.min_curve_turn_deg"))
+RECAP_DETECT_REVERSE = RECAP_CONFIG.require("motion.detect_reverse")
+RECAP_MARKER_TOPICS = [str(topic) for topic in RECAP_CONFIG.require("markers.topics") or []]
+RECAP_MARKER_EXCLUDE_TOPICS = [
+    str(topic) for topic in RECAP_CONFIG.require("markers.exclude_topics") or []
+]
+RECAP_MARKER_REJOIN_GAP_S = float(RECAP_CONFIG.require("markers.rejoin_gap_s"))
+RECAP_MARKER_MAX_TEXT_CHANGES = int(RECAP_CONFIG.require("markers.max_text_changes"))
+RECAP_MARKDOWN_TOPICS = [
+    str(topic) for topic in RECAP_CONFIG.require("markers.markdown_topics") or []
+]
+RECAP_MARKDOWN_EXCLUDE_TOPICS = [
+    str(topic) for topic in RECAP_CONFIG.require("markers.markdown_exclude_topics") or []
+]
+RECAP_MARKDOWN_MAX_MARKER_ROWS = int(RECAP_CONFIG.require("markers.markdown_max_rows_per_topic"))
+RECAP_MARKDOWN_MAX_TEXT_LENGTH = int(RECAP_CONFIG.require("markers.markdown_max_text_length"))
+RECAP_MARKER_COLOR_NAMES = RECAP_CONFIG.require("markers.color_names")
+if not isinstance(RECAP_MARKER_COLOR_NAMES, dict) or not RECAP_MARKER_COLOR_NAMES:
+    raise SettingsError(f"{RECAP_CONFIG.path}: markers.color_names must map names to '#rrggbb'")
+RECAP_MARKER_COLOR_NAMES = {
+    str(name): str(value) for name, value in RECAP_MARKER_COLOR_NAMES.items()
+}
+for color_name, color_value in RECAP_MARKER_COLOR_NAMES.items():
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", color_value):
+        raise SettingsError(
+            f"{RECAP_CONFIG.path}: markers.color_names.{color_name} must be '#rrggbb', "
+            f"not '{color_value}'"
+        )
+MARKERS_LAUNCH_OUTPUT_DIRNAME = str(RECAP_CONFIG.require("markers_launch.output_dirname"))
+MARKERS_LAUNCH_ROS_DOMAIN_ID = int(RECAP_CONFIG.require("markers_launch.ros_domain_id"))
+MARKERS_LAUNCH_STARTUP_WAIT_S = float(RECAP_CONFIG.require("markers_launch.startup_wait_s"))
+MARKERS_LAUNCH_READY_TIMEOUT_S = float(RECAP_CONFIG.require("markers_launch.ready_timeout_s"))
+MARKERS_LAUNCH_RECORD_START_WAIT_S = float(
+    RECAP_CONFIG.require("markers_launch.record_start_wait_s")
+)
+MARKERS_LAUNCH_CLOCK_HZ = float(RECAP_CONFIG.require("markers_launch.clock_hz"))
+MARKERS_LAUNCH_PLAY_RATE = float(RECAP_CONFIG.require("markers_launch.play_rate"))
+MARKERS_LAUNCH_FINISH_WAIT_S = float(RECAP_CONFIG.require("markers_launch.finish_wait_s"))
+MARKERS_LAUNCH_STOP_TIMEOUT_S = float(RECAP_CONFIG.require("markers_launch.stop_timeout_s"))
+if not MARKERS_LAUNCH_OUTPUT_DIRNAME or os.sep in MARKERS_LAUNCH_OUTPUT_DIRNAME:
+    raise SettingsError(f"{RECAP_CONFIG.path}: markers_launch.output_dirname must be a plain name")
+if min(MARKERS_LAUNCH_CLOCK_HZ, MARKERS_LAUNCH_PLAY_RATE, MARKERS_LAUNCH_STOP_TIMEOUT_S) <= 0:
+    raise SettingsError(
+        f"{RECAP_CONFIG.path}: markers_launch clock_hz, play_rate and stop_timeout_s must be > 0"
+    )
+if not isinstance(RECAP_DETECT_REVERSE, bool):
+    raise SettingsError(f"{RECAP_CONFIG.path}: motion.detect_reverse must be true or false")
+for recap_filename in (RECAP_OUTPUT_FILENAME, RECAP_MARKDOWN_FILENAME):
+    if not recap_filename or os.sep in recap_filename:
+        raise SettingsError(f"{RECAP_CONFIG.path}: '{recap_filename}' must be a plain file name")
+if RECAP_OUTPUT_FILENAME == RECAP_MARKDOWN_FILENAME:
+    raise SettingsError(f"{RECAP_CONFIG.path}: output_filename and markdown_filename must differ")
+if min(RECAP_RESAMPLE_HZ, RECAP_MOVING_SPEED_MS, RECAP_STRAIGHT_MIN_RADIUS_M) <= 0:
+    raise SettingsError(
+        f"{RECAP_CONFIG.path}: resample_hz, moving_speed_ms and straight_min_radius_m must be > 0"
+    )
