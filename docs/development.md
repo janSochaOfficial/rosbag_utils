@@ -75,6 +75,8 @@ rosbag_util/
 │   │   ├── fingerprint.py     # checksums of folders and bags (path, size, mtime of each file)
 │   │   ├── folder_cache.py    # one .cache/<program>/<folder>.json file per scanned folder
 │   │   └── cache_arguments.py # --ignore-cache / --no-cache
+│   ├── updates/
+│   │   └── update_check.py    # "update available" notice, background git fetch of origin
 │   ├── filtering/
 │   │   ├── bag_filter.py      # filter defaults and matching
 │   │   ├── filter_arguments.py  # --topic, --duration-min, ... command line options
@@ -93,7 +95,9 @@ rosbag_util/
 │       └── terminal_keys.py     # raw terminal input → key names
 ├── scripts/
 │   ├── install.sh             # clone the repository and run setup.sh (curl | bash entry point)
-│   └── setup.sh               # venv, dependencies, ~/.local/bin commands, git hooks
+│   ├── setup.sh               # venv, dependencies, ~/.local/bin commands, git hooks
+│   ├── update.sh              # fast-forward to origin and run setup.sh again
+│   └── uninstall.sh           # undo setup.sh, optionally delete the project folder
 ├── examples/
 │   ├── odom_markers.launch.py  # --markers-launch example
 │   └── odom_markers_node.py   # its node: position and distance milestone markers from /odom
@@ -104,6 +108,7 @@ rosbag_util/
 ├── .githooks/pre-commit       # ruff lint / format check before each commit
 ├── .cache/                    # git ignored: bag_search / bag_motion caches, safe to delete
 ├── config/                    # key bindings and parameters, one file per program
+│   ├── general.yaml           # shared by every command: update check
 │   ├── bag_search.yaml
 │   ├── bag_motion.yaml
 │   ├── bag_recap.yaml

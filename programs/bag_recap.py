@@ -60,6 +60,7 @@ from rosbag_util.recap.recap_builder import (
 )
 from rosbag_util.recap.recap_report import print_recap
 from rosbag_util.settings import RECAP_DEFAULT_ODOM_TOPIC
+from rosbag_util.updates.update_check import notify_if_update_available
 
 EXIT_SOME_BAGS_FAILED = 1
 
@@ -197,4 +198,5 @@ def main():
 
 
 if __name__ == "__main__":
+    notify_if_update_available()
     main()

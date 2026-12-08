@@ -23,6 +23,7 @@ from rosbag_util.indexing.bag_record import BagRecord
 from rosbag_util.tui.export_prompt import write_bag_paths
 from rosbag_util.tui.tui_app import run_browser
 from rosbag_util.tui.tui_render import format_bag_row, format_column_header
+from rosbag_util.updates.update_check import notify_if_update_available
 
 EXIT_CODE_BAD_ARGUMENT = 2
 EXIT_CODE_NO_BAGS = 1
@@ -128,4 +129,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    notify_if_update_available()
     sys.exit(main())

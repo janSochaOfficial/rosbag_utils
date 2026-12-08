@@ -26,6 +26,7 @@ sys.path.insert(0, PROJECT_DIRECTORY)
 from rosbag_util.images.bag_image_reader import BagImageReader
 from rosbag_util.images.image_browser import CHAFA_EXECUTABLE, ImageBrowser
 from rosbag_util.settings import IMAGE_DEFAULT_STEP_SECONDS
+from rosbag_util.updates.update_check import notify_if_update_available
 
 
 def main():
@@ -72,4 +73,5 @@ def main():
 
 
 if __name__ == "__main__":
+    notify_if_update_available()
     main()

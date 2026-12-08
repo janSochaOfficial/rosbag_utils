@@ -13,6 +13,7 @@ SEARCH_CONFIG_FILENAME = "bag_search.yaml"
 MOTION_CONFIG_FILENAME = "bag_motion.yaml"
 IMAGES_CONFIG_FILENAME = "bag_images.yaml"
 RECAP_CONFIG_FILENAME = "bag_recap.yaml"
+GENERAL_CONFIG_FILENAME = "general.yaml"
 CACHE_DIRECTORY = os.path.join(PROJECT_DIRECTORY, ".cache")  # git ignored
 
 # ---------------------------------------------------------------- fixed facts, not settings
@@ -90,6 +91,7 @@ SEARCH_CONFIG = ConfigFile(SEARCH_CONFIG_FILENAME)
 MOTION_CONFIG = ConfigFile(MOTION_CONFIG_FILENAME)
 IMAGES_CONFIG = ConfigFile(IMAGES_CONFIG_FILENAME)
 RECAP_CONFIG = ConfigFile(RECAP_CONFIG_FILENAME)
+GENERAL_CONFIG = ConfigFile(GENERAL_CONFIG_FILENAME)
 
 
 def parse_key_name(key_name: str) -> tuple[int, ...]:
@@ -119,6 +121,14 @@ def parse_color(color_name: str) -> int:
         raise SettingsError(f"{SEARCH_CONFIG.path}: unknown colour '{color_name}'")
     return NAMED_COLORS[color_name]
 
+
+# ---------------------------------------------------------------- general.yaml (every command)
+UPDATE_CHECK_ENABLED = GENERAL_CONFIG.require("update_check.enabled")
+UPDATE_FETCH_INTERVAL_HOURS = float(GENERAL_CONFIG.require("update_check.fetch_interval_hours"))
+if not isinstance(UPDATE_CHECK_ENABLED, bool):
+    raise SettingsError(f"{GENERAL_CONFIG.path}: update_check.enabled must be true or false")
+if UPDATE_FETCH_INTERVAL_HOURS < 0:
+    raise SettingsError(f"{GENERAL_CONFIG.path}: update_check.fetch_interval_hours must be >= 0")
 
 # ---------------------------------------------------------------- key bindings
 KEY_NEXT_FILTER = key_binding("next_filter")

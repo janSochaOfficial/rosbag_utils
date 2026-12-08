@@ -405,8 +405,9 @@ Key bindings and parameters are in the **`config/`** folder, one file per progra
 | `config/bag_motion.yaml` | odometry topic, resampling, smoothing, sort keys, CSV output |
 | `config/bag_recap.yaml` | recap file name, JSON formatting, resampling, segment thresholds, marker options, `--markers-launch` replay (domain id, waits, play rate) |
 | `config/bag_images.yaml` | keys, step presets, image width, chafa options, frame buffering |
+| `config/general.yaml` | shared by every command: the update check |
 
-To use a different folder (it must hold all four files):
+To use a different folder (it must hold all five files):
 
 ```bash
 ROSBAG_UTIL_CONFIG_DIR=~/my_rosbag_util_config python3 programs/bag_search.py ~/bags
@@ -420,6 +421,23 @@ handles itself.
 
 A typo or missing entry stops the program with a message naming the setting, e.g.
 `config/bag_motion.yaml: missing setting 'max_gap_s'`.
+
+## Update check
+
+Every command compares the installed checkout with its upstream branch on `origin` and prints
+one line on stderr when there are new commits, e.g.
+`rosbag_util: an update is available (3 new commits on origin). Run: …/scripts/update.sh`.
+
+- The comparison only reads the local repository. `git fetch origin` runs detached in the
+  background at most once per `update_check.fetch_interval_hours` (default 24, `0` = every start),
+  so commands never wait for the network and a new update shows up from the next command on.
+- The background fetch never asks for a password or SSH passphrase; if it would need one, it
+  fails silently and nothing is reported.
+- Nothing is printed when stderr is not a terminal (pipes, scripts), outside a git checkout, or
+  on a branch without an upstream.
+- `update_check.enabled: false` in `config/general.yaml` turns it off completely.
+
+Apply the update with `scripts/update.sh` (see the [README](../README.md#update)).
 
 ## Cache
 

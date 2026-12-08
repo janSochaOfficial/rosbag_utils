@@ -1,0 +1,10 @@
+# Settings shared by every rosbag_* command.
+# Load the config/ files from a different folder with the ROSBAG_UTIL_CONFIG_DIR environment variable.
+
+update_check:
+  # On every start, compare the installed version with the last fetched state of git origin and
+  # print a notice when origin has newer commits. Update with scripts/update.sh.
+  enabled: true
+  # How often to fetch origin, in the background so commands never wait for the network.
+  # A newly found update is therefore reported from the next command on. 0 = fetch on every start.
+  fetch_interval_hours: 24

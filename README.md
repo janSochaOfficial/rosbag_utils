@@ -57,6 +57,30 @@ It creates a virtual environment in `.venv`, installs the dependencies and adds 
 not in your `PATH`, it asks before creating it or adding it to your shell rc file. Run it again
 after `git pull` to pick up new dependencies or programs.
 
+### Update
+
+```bash
+~/.local/rosbag_util/scripts/update.sh          # or <project>/scripts/update.sh
+~/.local/rosbag_util/scripts/update.sh --check  # only report, exit code 10 if an update exists
+```
+
+It fetches `origin`, lists the new commits, fast-forwards to them (your own edits, e.g. to
+`config/*.yaml`, are stashed and put back) and runs `scripts/setup.sh` for new dependencies.
+Every `rosbag_*` command also prints a one-line notice when `origin` has newer commits; turn it
+off with `update_check.enabled: false` in `config/general.yaml`.
+
+### Uninstall
+
+```bash
+~/.local/rosbag_util/scripts/uninstall.sh   # or <project>/scripts/uninstall.sh
+```
+
+It removes the `rosbag_*` commands from `~/.local/bin`, then asks whether to remove the `PATH`
+line setup added to your shell rc file and whether to delete the project folder (both default to
+no). If you keep the folder, only `.venv` and `bin` are removed, and it asks about the `.cache`
+folder. It warns first if the folder has uncommitted changes, unpushed commits or your own launch
+files. Pass `--yes` to remove everything without questions.
+
 ## Requirements
 
 | Tool | Needs |

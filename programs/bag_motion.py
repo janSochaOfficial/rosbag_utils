@@ -55,6 +55,7 @@ from rosbag_util.settings import (
     RESAMPLE_HZ,
     SORT_KEYS,
 )
+from rosbag_util.updates.update_check import notify_if_update_available
 
 CACHE_KIND = "bag_motion"
 ANALYSIS_VERSION = 1  # bump when analyse() changes, so older cached results are not reused
@@ -276,4 +277,5 @@ def main():
 
 
 if __name__ == "__main__":
+    notify_if_update_available()
     main()

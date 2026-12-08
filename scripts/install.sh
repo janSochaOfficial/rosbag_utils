@@ -19,7 +19,7 @@ REPOSITORY_BRANCH="${ROSBAG_UTIL_BRANCH:-main}"
 CLONE_FOLDER_NAME="rosbag_util"
 RECOMMENDED_PARENT_DIRECTORY="$HOME/.local"
 USER_BIN_DIRECTORY="$HOME/.local/bin"
-COMMAND_NAMES=(rosbag_search rosbag_motion rosbag_images)
+COMMAND_NAMES=(rosbag_search rosbag_motion rosbag_recap rosbag_images)
 
 # ------------------------------------------------------------------------------ output helpers
 if [[ -t 1 ]]; then
@@ -82,7 +82,7 @@ check_already_installed() {
     project_directory="$(dirname "$(dirname "$launcher_path")")"
     success "rosbag_util is already installed: ${COMMAND_NAMES[*]}"
     echo "    project folder: $project_directory"
-    echo "    to update it:   git -C $project_directory pull && $project_directory/scripts/setup.sh"
+    echo "    to update it:   $project_directory/scripts/update.sh"
     exit 0
 }
 
