@@ -68,5 +68,6 @@ after `git pull` to pick up new dependencies or programs.
 
 ## Documentation
 
+- [docs/quickstart.md](docs/quickstart.md): a five-minute walkthrough of all four tools, with screenshots.
 - [docs/usage.md](docs/usage.md): options, keys and output of each tool, configuration, damaged bags.
 - [docs/development.md](docs/development.md): lint / format rules, git hooks, project layout.
